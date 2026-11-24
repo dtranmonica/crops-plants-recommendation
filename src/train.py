@@ -74,17 +74,17 @@ def evaluate_models(models_dict, X_train, y_train, n_splits=5,
         results_df.to_csv(output_path, index_label='model')
     return results_df
 
-def evaluate_on_test(model, X_test, y_test):
+def evaluate_on_test(model, X_test, y_test, name=None):
     """
         Return a DataFrame with accuracy and f1_macro on the test set.
     """
     y_pred = model.predict(X_test)
-    test_res = {
-        type(model).__name__: {
-        'accuracy_test_set': accuracy_score(y_test, y_pred),
-        'f1_macro_test_set': f1_score(y_test, y_pred, average='macro')}
-    }
-    return pd.DataFrame(test_res).T.sort_values(by='f1_macro_test_set', ascending=False)
+    name = name or type(model).__name__
+    return pd.DataFrame(
+        {'accuracy_test_set': [accuracy_score(y_test, y_pred)],
+        'f1_macro_test_set': [f1_score(y_test, y_pred, average='macro')]},
+        index=[name],
+    )
 
 if __name__ == "__main__":
     import tempfile
@@ -129,11 +129,14 @@ assert X_tr.index.equals(X_tr2.index), "split is not reproducible"
 # ------- Evaluate on test set -------
 tree = DecisionTreeClassifier(random_state=42).fit(X_tr, y_tr)
 res = evaluate_on_test(tree, X_te, y_te)
-assert set(res) == {"accuracy", "f1_macro"}
-assert all(0 <= v <= 1 for v in res.values())
-assert evaluate_on_test(tree, X_tr, y_tr)["accuracy"] == 1.0, "a tree should memorise its training data"
+assert list(res.columns) == ["accuracy_test_set", "f1_macro_test_set"]
+assert res.shape == (1,2)
+assert res.index[0] == "DecisionTreeClassifier"
+assert ((res >= 0) & (res <= 1)).all().all(), "scores outside [0,1]"
+assert evaluate_on_test(tree, X_tr, y_tr)["accuracy_test_set"].iloc[0] == 1.0, "a tree should memorise its training data"
 maj = DummyClassifier(strategy="most_frequent").fit(X_tr, y_tr)
-assert abs(evaluate_on_test(maj, X_te, y_te)["accuracy"] - y_te.value_counts(normalize=True).max()) < 1e-9
+acc_maj = evaluate_on_test(maj, X_te, y_te)["accuracy_test_set"].iloc[0]
+assert abs(acc_maj - y_te.value_counts(normalize=True).max()) < 1e-9
 
 print("All checks passed")
     
